@@ -42,12 +42,11 @@ using namespace EquationData;
 template<std::size_t dim>
 class TwoScaleCapillarity {
 public:
-  using Config    = samurai::MRConfig<dim, 2, 1, 0>;
-  using mesh_type = samurai::MRMesh<Config>;
+  using Config    = samurai::mesh_config<dim, 0>;
+  using mesh_type = decltype(samurai::mra::make_empty_mesh(Config()));
   using Field     = samurai::VectorField<mesh_type,
                                          double,
-                                         EquationData::NVARS,
-                                         false>;
+                                         EquationData::NVARS>;
   using Number    = samurai::Flux<Field>::Number; // Define the shortcut for the arithmetic type
 
   /**
@@ -90,7 +89,7 @@ private:
   mesh_type mesh; /*!< Variable to store the mesh */
 
   using Field_Scalar = samurai::ScalarField<mesh_type, Number>;
-  using Field_Vect   = samurai::VectorField<mesh_type, Number, dim, false>;
+  using Field_Vect   = samurai::VectorField<mesh_type, Number, dim>;
 
   const Number t0; /*!< Initial time of the simulation */
   const Number Tf; /*!< Final time of the simulation */
@@ -287,12 +286,20 @@ TwoScaleCapillarity<dim>::TwoScaleCapillarity(const xt::xtensor_fixed<double, xt
       std::cout << std::endl;
     #endif
 
+    // Create empty mesh
+    auto config = Config().min_level(sim_param.min_level).max_level(sim_param.max_level).
+                           max_stencil_size(samurai::flux_stencil_size).periodic({false, true});
+    mesh = samurai::mra::make_empty_mesh(config);
+
     // Attach the fields to the mesh
     create_fields();
 
     // Initialize the fields
     if(sim_param.restart_file.empty()) {
-      mesh = {box, sim_param.min_level, sim_param.max_level, {{false, true}}};
+      mesh = samurai::mra::make_mesh(box, config);
+
+      // Apply boundary conditions
+      apply_bcs(sim_param.U0, sim_param.V0, sim_param.alpha_residual);
 
       init_variables(sim_param.x0, sim_param.y0,
                      sim_param.U0, sim_param.U1,
@@ -307,10 +314,10 @@ TwoScaleCapillarity<dim>::TwoScaleCapillarity(const xt::xtensor_fixed<double, xt
                                                   alpha_d, Sigma_d,
                                                   vel);
       // TO DO: Likely periodic bcs will not work
-    }
 
-    // Apply boundary conditions
-    apply_bcs(sim_param.U0, sim_param.V0, sim_param.alpha_residual);
+      // Apply boundary conditions
+      apply_bcs(sim_param.U0, sim_param.V0, sim_param.alpha_residual);
+    }
   }
 
 // Auxiliary routine to create the fields
@@ -485,6 +492,14 @@ void TwoScaleCapillarity<dim>::apply_bcs(const Number U0,
                                         static_cast<Number>(0.0),
                                         static_cast<Number>(0.0),
                                         static_cast<Number>(0.0))->on(right);
+  
+  // Boundary conditions for the auxiliary large-scale volume fraction (employed to compute its gradient)
+  samurai::make_bc<Default>(alpha_l, alpha_residual)->on(left);
+  samurai::make_bc<samurai::Neumann<1>>(alpha_l, static_cast<Number>(0.0))->on(right);
+  // Boundary conditions for the unit normal vector (employed to compute the curvature) for the sake of safety
+  samurai::make_bc<samurai::Neumann<1>>(normal,
+                                        static_cast<Number>(0.0),
+                                        static_cast<Number>(0.0));
 }
 
 /************************************************************

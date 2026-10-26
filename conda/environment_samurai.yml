@@ -1,11 +1,11 @@
-name: samurai-0.27
+name: samurai-0.33
 channels:
   - conda-forge
 dependencies:
   - cmake
   - cxx-compiler
   - cli11
-  - samurai=0.27
+  - samurai=0.33
   - libboost-mpi
   - libboost-devel
   - libboost-headers
