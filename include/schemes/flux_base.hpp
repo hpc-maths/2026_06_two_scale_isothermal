@@ -19,7 +19,7 @@ namespace samurai {
    * (which can be instantiated only with the field of conserved variables)
    * so that it can be employed also elsewhere (e.g. boundary conditions for scalar fields)
    */
-  inline constexpr std::size_t flux_stencil_size = 4;
+  inline static constexpr std::size_t flux_stencil_size = 4;
 
   /**
    * Generic class to compute the flux between a left and right state
