@@ -308,12 +308,18 @@ TwoScaleCapillarity<dim>::TwoScaleCapillarity(const xt::xtensor_fixed<double, xt
                      sim_param.alpha_residual);
     }
     else {
+      // Create the mesh from the configuration, since samurai::load takes the configuration
+      // (stencil size and periodicity) from the current mesh
+      mesh = samurai::mra::make_mesh(box, config);
+
       samurai::load(sim_param.restart_file, mesh, conserved_variables,
                                                   alpha_l, grad_alpha_l, normal, H,
                                                   p_liq, p_g, p,
                                                   alpha_d, Sigma_d,
                                                   vel);
-      // TO DO: Likely periodic bcs will not work
+      // The mesh is rebuilt from the cells, so the domain has to be marked as a box
+      // (needed for the boundary conditions with periodic directions)
+      mesh.box_like();
 
       // Apply boundary conditions
       apply_bcs(sim_param.U0, sim_param.V0, sim_param.alpha_residual);
@@ -934,7 +940,7 @@ void TwoScaleCapillarity<dim>::run(const std::size_t nfiles) {
     filename += "_no_mass_transfer";
   }
 
-  const auto dt_save = Tf/static_cast<Number>(nfiles);
+  const auto dt_save = (Tf - t0)/static_cast<Number>(nfiles);
 
   // Auxiliary variables to save updated fields
   auto conserved_variables_old = samurai::make_vector_field<Number, Field::n_comp>("conserved_old", mesh);
@@ -1051,7 +1057,7 @@ void TwoScaleCapillarity<dim>::run(const std::size_t nfiles) {
     execute_postprocess(t);
 
     // Save the results
-    if(t >= static_cast<Number>(nsave + 1)*dt_save || t == Tf) {
+    if(t >= t0 + static_cast<Number>(nsave + 1)*dt_save || t == Tf) {
       const std::string suffix = (nfiles != 1) ? "_ite_" + Utilities::unsigned_to_string(++nsave) : "";
       save(suffix, conserved_variables,
                    alpha_l, grad_alpha_l, normal, H,
